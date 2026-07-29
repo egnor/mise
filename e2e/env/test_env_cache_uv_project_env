@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Regression test: the env cache must track the venv location resolved from
+# UV_PROJECT_ENVIRONMENT, not a hardcoded .venv.
+#
+# Two cases:
+#   1. The inherited UV_PROJECT_ENVIRONMENT changes between runs -- the resolved
+#      venv path is part of the cache key, so each value gets its own entry and
+#      a stale venv is never served.
+#   2. UV_PROJECT_ENVIRONMENT comes from mise [env], which the (pre-resolution)
+#      cache key cannot see. The resolved venv dir is added to the cache's
+#      watch files instead, so the venv appearing or disappearing at the custom
+#      location invalidates the cached env.
+
+set -euo pipefail
+
+export MISE_EXPERIMENTAL=1
+# Enable env caching with a fixed encryption key, as `mise activate` would set.
+export MISE_ENV_CACHE=1
+export __MISE_ENV_CACHE_KEY="dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGtleXRlc3Q="
+
+cat >"$MISE_CONFIG_DIR/config.toml" <<EOF
+[settings]
+python.uv_venv_auto = "source"
+EOF
+
+# Case 1 -- inherited env var changes between runs.
+mkdir -p proj/.venv/bin proj/alt.venv/bin
+: >proj/uv.lock
+cd proj
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/.venv"
+# a different UV_PROJECT_ENVIRONMENT must not reuse the cached .venv env
+UV_PROJECT_ENVIRONMENT=alt.venv assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/alt.venv"
+# and the default entry must still be intact afterwards
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/.venv"
+cd ..
+
+# Case 2 -- value set via mise [env]; venv created/removed after caching.
+mkdir -p proj2
+cd proj2
+: >uv.lock
+cat >mise.toml <<EOF
+[env]
+UV_PROJECT_ENVIRONMENT = "late.venv"
+EOF
+# no venv yet: caches an env without VIRTUAL_ENV
+assert_not_contains "mise env -s bash" "VIRTUAL_ENV"
+# creating the venv at the custom location must invalidate that cache entry
+mkdir -p late.venv/bin
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/late.venv"
+# and removing it must invalidate again
+rm -rf late.venv
+assert_not_contains "mise env -s bash" "VIRTUAL_ENV"

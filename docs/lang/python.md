@@ -80,7 +80,7 @@ mise has two ways to manage Python virtualenvs:
 | `python.uv_venv_auto` | uv projects (with `uv.lock`) | `[settings]` section |
 | `_.python.venv`       | Projects not using uv        | `[env]` section      |
 
-**`python.uv_venv_auto`** detects and sources the `.venv` managed by `uv`. Use `"source"` to only activate existing venvs, or `"create|source"` to create if missing. mise locates the uv project by walking up for a `uv.lock` file, so a `uv.lock` must be present — without one the setting does nothing. See the [mise + uv Cookbook](/mise-cookbook/python.html#mise-uv) for full examples.
+**`python.uv_venv_auto`** detects and sources the venv managed by `uv` (`.venv` by default, or the location set by `UV_PROJECT_ENVIRONMENT`). Use `"source"` to only activate existing venvs, or `"create|source"` to create if missing. mise locates the uv project by walking up for a `uv.lock` file, so a `uv.lock` must be present — without one the setting does nothing. See the [mise + uv Cookbook](/mise-cookbook/python.html#mise-uv) for full examples.
 
 **`_.python.venv`** creates/activates a venv and adds it to PATH. It works with both `mise activate` and `mise exec`. Use this for projects that don't use uv.
 
@@ -135,6 +135,21 @@ python.uv_venv_auto = "source"        # activate existing .venv
 # or
 python.uv_venv_auto = "create|source" # create .venv if missing, then activate
 ```
+
+Like uv itself, mise honors `UV_PROJECT_ENVIRONMENT` for the venv location. The variable can come
+from the inherited shell environment or from mise's `[env]` section; relative paths resolve from
+the directory containing `uv.lock`. If it is unset, the default `.venv` is used.
+
+```toml [mise.toml]
+[settings]
+python.uv_venv_auto = "create|source"
+
+[env]
+UV_PROJECT_ENVIRONMENT = "{{ config_root }}/.cache/venv"
+```
+
+Note that values produced by `tools = true` env directives or env plugins are resolved too late to
+be used here — set `UV_PROJECT_ENVIRONMENT` as a plain (or templated) `[env]` value instead.
 
 ## mise & uv
 

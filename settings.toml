@@ -2107,6 +2107,10 @@ description = "Integrate with uv to manage project venvs when uv.lock is present
 docs = """
 Controls how mise handles uv project venvs when a uv.lock file is present.
 
+The venv location honors `UV_PROJECT_ENVIRONMENT` (from mise `[env]` or the inherited
+environment), matching uv. Relative paths resolve from the directory containing `uv.lock`.
+Defaults to `.venv`.
+
 The legacy `true` value (will be deprecated in a future release) is treated like "create|source", with one difference:
 When using this, mise also exports `UV_PYTHON` to force uv to use the python version managed by mise.
 """

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+export MISE_EXPERIMENTAL=1
+
+# python.uv_venv_auto must honor UV_PROJECT_ENVIRONMENT for the venv location,
+# matching uv. "source" mode only sources an existing venv, so these tests do
+# not need python/uv installed.
+
+# relative path from mise [env] resolves from the uv workspace root (uv.lock)
+cat >mise.toml <<EOF
+[settings]
+python.uv_venv_auto = "source"
+
+[env]
+UV_PROJECT_ENVIRONMENT = "my.venv"
+EOF
+touch uv.lock
+mkdir -p my.venv/bin
+
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/my.venv"
+assert_contains "mise env -s bash" "$PWD/my.venv/bin"
+assert_not_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/.venv"
+
+# relative resolution is anchored at the uv.lock dir, not the cwd
+mkdir -p subdir
+cd subdir
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$(dirname "$PWD")/my.venv"
+cd ..
+
+# the mise [env] value wins over an inherited one
+mkdir -p inherited.venv/bin
+UV_PROJECT_ENVIRONMENT=inherited.venv assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/my.venv"
+
+# absolute path, via a template
+cat >mise.toml <<EOF
+[settings]
+python.uv_venv_auto = "source"
+
+[env]
+UV_PROJECT_ENVIRONMENT = "{{ config_root }}/abs.venv"
+EOF
+mkdir -p abs.venv/bin
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/abs.venv"
+
+# inherited environment variable (not set via mise [env])
+cat >mise.toml <<EOF
+[settings]
+python.uv_venv_auto = "source"
+EOF
+UV_PROJECT_ENVIRONMENT=inherited.venv assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/inherited.venv"
+
+# an empty value is treated as unset, and .venv remains the fallback
+mkdir -p .venv/bin
+UV_PROJECT_ENVIRONMENT='' assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/.venv"
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/.venv"

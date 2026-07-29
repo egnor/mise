@@ -132,6 +132,25 @@ assert_not_contains "printf '%s' \"$output\"" "ERROR: mise uv shim was invoked d
 rm -f "$MISE_DATA_DIR/shims/uv" uv.lock
 export PATH="$ORIG_PATH"
 
+# UV_PROJECT_ENVIRONMENT controls where the auto-created venv goes
+rm -rf .venv custom.venv
+cat >mise.toml <<EOF
+[tools]
+python = "3.12.3"
+uv = "0.5.4"
+
+[settings]
+python.uv_venv_auto = "create|source"
+
+[env]
+UV_PROJECT_ENVIRONMENT = "custom.venv"
+EOF
+touch uv.lock
+
+assert_contains "mise env -s bash" "VIRTUAL_ENV=$PWD/custom.venv"
+assert "mise x -- which python" "$PWD/custom.venv/bin/python"
+assert_directory_not_exists "$PWD/.venv"
+
 ## Allows opt-out uv's venv
 #mkdir -p subdir
 #cat >subdir/mise.toml <<EOF

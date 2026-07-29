@@ -219,6 +219,13 @@ impl Toolset {
             }
         }
 
+        // Watch the venv dir uv_venv resolved so a venv appearing or vanishing
+        // at a custom UV_PROJECT_ENVIRONMENT location invalidates the cached env
+        // even when the cache key could not see the mise-provided value.
+        if let Some(venv) = uv::resolved_venv_path() {
+            watch_files.push(venv);
+        }
+
         // Get mtimes for watch files
         let watch_file_mtimes: Vec<u64> = watch_files
             .iter()
@@ -283,15 +290,25 @@ impl Toolset {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
 
-        // Include the auto-sourced uv venv (uv.lock + .venv) in the key so a venv
-        // dir and a sibling sharing the same config files don't collide on one
-        // cache entry, which would leak the venv across directories.
+        // Include the auto-sourced uv venv (uv.lock + venv dir) in the key so a
+        // venv dir and a sibling sharing the same config files don't collide on
+        // one cache entry, which would leak the venv across directories.
         let mut uv_venv_inputs: Vec<(PathBuf, u64)> = Vec::new();
         if Settings::get().python.uv_venv_auto.should_source()
             && let Some(uv_root) = uv::uv_root()
         {
             let lock = uv_root.join("uv.lock");
-            let venv = uv_root.join(".venv");
+            // This key is computed before mise env resolution on the cache fast
+            // path, so only the inherited (pristine) UV_PROJECT_ENVIRONMENT can
+            // be consulted here. A value provided via mise `[env]` is covered by
+            // config file mtimes plus the resolved venv dir added to watch_files
+            // in save_env_cache_split.
+            let venv = uv::resolve_venv_path(
+                &uv_root,
+                env::PRISTINE_ENV
+                    .get("UV_PROJECT_ENVIRONMENT")
+                    .map(|s| s.as_str()),
+            );
             let lock_mtime = get_file_mtime(&lock).unwrap_or(0);
             let venv_mtime = get_file_mtime(&venv).unwrap_or(0);
             uv_venv_inputs.push((lock, lock_mtime));
